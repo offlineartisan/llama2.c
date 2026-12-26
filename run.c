@@ -218,11 +218,44 @@ void matmul(float* xout, float* x, float* w, int n, int d) {
     // W (d,n) @ x (n,) -> xout (d,)
     // by far the most amount of time is spent inside this little function
     int i;
+    int d8 = d & ~7;
     #pragma omp parallel for private(i)
-    for (i = 0; i < d; i++) {
+    for (i = 0; i < d8; i += 8) {
+        const float* w0 = w + (size_t)(i + 0) * n;
+        const float* w1 = w + (size_t)(i + 1) * n;
+        const float* w2 = w + (size_t)(i + 2) * n;
+        const float* w3 = w + (size_t)(i + 3) * n;
+        const float* w4 = w + (size_t)(i + 4) * n;
+        const float* w5 = w + (size_t)(i + 5) * n;
+        const float* w6 = w + (size_t)(i + 6) * n;
+        const float* w7 = w + (size_t)(i + 7) * n;
+        float v0 = 0.0f, v1 = 0.0f, v2 = 0.0f, v3 = 0.0f;
+        float v4 = 0.0f, v5 = 0.0f, v6 = 0.0f, v7 = 0.0f;
+        for (int j = 0; j < n; j++) {
+            float xj = x[j];
+            v0 += w0[j] * xj;
+            v1 += w1[j] * xj;
+            v2 += w2[j] * xj;
+            v3 += w3[j] * xj;
+            v4 += w4[j] * xj;
+            v5 += w5[j] * xj;
+            v6 += w6[j] * xj;
+            v7 += w7[j] * xj;
+        }
+        xout[i + 0] = v0;
+        xout[i + 1] = v1;
+        xout[i + 2] = v2;
+        xout[i + 3] = v3;
+        xout[i + 4] = v4;
+        xout[i + 5] = v5;
+        xout[i + 6] = v6;
+        xout[i + 7] = v7;
+    }
+    for (i = d8; i < d; i++) {
+        const float* wi = w + (size_t)i * n;
         float val = 0.0f;
         for (int j = 0; j < n; j++) {
-            val += w[i * n + j] * x[j];
+            val += wi[j] * x[j];
         }
         xout[i] = val;
     }
