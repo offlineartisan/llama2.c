@@ -1,0 +1,28 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.dsp_core.specs.Lanes use clane_f32
+from Rattle.llama2c_base.crate.given use matmul_base-given, row_dot_base-given
+from Rattle.llama2c_base.specs use row_dot32
+from RattleIeee.Float use canonicalize
+from native.List use length
+from std.Path use ◌≡◌
+
+abbrev pub row_dot_base {𝓁} : row_dot_base-given {𝓁, _}
+row_dot_base = record {
+  loop-j = λ now.
+    (now.j ≤ now.n)
+    × (canonicalize now.val ≡ row_dot32 now.w.now now.x.now now.row_off now.j);
+  loop-j-measure = λ now. now.n - now.j;
+}
+
+abbrev pub matmul_base {𝓁} : matmul_base-given {𝓁, _}
+matmul_base = record {
+  loop-i = λ now.
+    (now.i ≤ now.d)
+    × (length now.xout.old ≡ length now.args.xout.old)
+    × ((r : ℕ) → r < now.i →
+        clane_f32 now.xout.old r ≡ row_dot32 now.w.now now.x.now (r * now.n) now.n);
+  loop-i-measure = λ now. now.d - now.i;
+}

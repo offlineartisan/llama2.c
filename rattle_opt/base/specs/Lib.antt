@@ -1,0 +1,16 @@
+-- Specifications for llama2.c scalar baseline `matmul` (`llama2c_base`).
+-- Reuses `dsp_core` binary32 `fir_mac32` and `Lanes` (`lane_f32`, `zero32`).
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
+from Rattle.dsp_core.specs.Dot use fir_mac32
+from Rattle.dsp_core.specs.Lanes use lane_f32, zero32
+from RattleIeee.Float use Float, canonicalize
+from std.List use List
+
+-- Sequential IEEE-754 binary32 row dot product matching `run.c:matmul`:
+--   float val = 0.0f;
+--   for (int j = 0; j < n; j++) val += w[row_off + j] * x[j];
+abbrev pub row_dot32 : List Float → List Float → ℕ → ℕ → Float
+row_dot32 _ _ _ zero = canonicalize zero32
+row_dot32 w x row_off (suc j) =
+    fir_mac32 (row_dot32 w x row_off j) (lane_f32 w (row_off + j)) (lane_f32 x j)

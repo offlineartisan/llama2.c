@@ -1,0 +1,67 @@
+#![targets("x86_64-linux")]
+#![total]
+
+//! Verified scalar baseline model of llama2.c's `matmul` (`run.c:217-229`).
+//!
+//! Computes `xout[i] = sum_{j=0}^{n-1} w[i*n + j] * x[j]` in exact sequential
+//! IEEE-754 binary32 order (no FMA contraction), reusing `@rattle_dsp_proofs//dsp_core::fir_mac32`.
+
+use dsp_core::fir_mac32;
+
+ghost { from Rattle.dsp_core.specs.Lanes use clane_f32 };
+ghost { from RattleIeee.Float use canonicalize };
+
+/// Exact sequential binary32 dot product for row starting at `row_off`.
+#[inline(always)]
+pub fn row_dot_base(w: &[f32], x: &[f32], row_off: usize, n: usize) -> f32
+    requires {
+        (row_off + n ≤ length w.now)
+        × (n ≤ length x.now)
+    }
+    ensures {
+        canonicalize result ≡ specs.row_dot32 w.now x.now row_off n
+    }
+{
+    let mut val: f32 = 0.0f32;
+    let mut j: usize = 0;
+    while j < n {
+        val = fir_mac32(val, w[row_off + j], x[j]);
+        j += 1;
+    }
+    val
+}
+
+/// Verified scalar baseline `matmul`: `xout[0..d] = W(d, n) @ x(n)`.
+pub fn matmul_base(xout: &mut [f32], x: &[f32], w: &[f32], n: usize, d: usize)
+    requires {
+        (d ≤ length xout.old)
+        × (n ≤ length x.now)
+        × (d * n ≤ length w.now)
+    }
+    ensures {
+        (length xout.new ≡ length xout.old)
+        × ((r : ℕ) → r < d →
+            clane_f32 xout.new r ≡ specs.row_dot32 w.now x.now (r * n) n)
+    }
+{
+    let mut i: usize = 0;
+    while i < d {
+        xout[i] = row_dot_base(w, x, i * n, n);
+        i += 1;
+    }
+}
+
+#[test]
+fn test_matmul_base_smoke()
+    panics_only_if { ⊤ }
+{
+    let x: [f32; 4] = [1.0, -2.0, 0.5, 4.0];
+    let w: [f32; 8] = [
+        1.0, 2.0, 3.0, 4.0,
+        -1.0, 0.5, 2.0, -0.25,
+    ];
+    let mut out: [f32; 2] = [0.0; 2];
+    matmul_base(&mut out, &x, &w, 4, 2);
+    assert!(out[0] == 14.5f32);
+    assert!(out[1] == -2.0f32);
+}

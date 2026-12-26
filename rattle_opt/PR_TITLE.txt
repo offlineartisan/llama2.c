@@ -1,0 +1,1 @@
+Tile matmul across 8 output rows to speed up default -O3 builds

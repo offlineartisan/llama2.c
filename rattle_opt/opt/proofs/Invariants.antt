@@ -1,0 +1,42 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.dsp_core.specs.Lanes use clane_f32
+from Rattle.llama2c_base.specs use row_dot32
+from Rattle.llama2c_opt.crate.given use matmul_opt-given, matmul_tile8-given
+from RattleIeee.Float use canonicalize
+from native.List use length
+from std.Path use ◌≡◌
+
+abbrev pub matmul_tile8 {𝓁} : matmul_tile8-given {𝓁, _}
+matmul_tile8 = record {
+  loop-j = λ now.
+    (now.j ≤ now.n)
+    × (canonicalize now.v0 ≡ row_dot32 now.w.now now.x.now now.off0 now.j)
+    × (canonicalize now.v1 ≡ row_dot32 now.w.now now.x.now now.off1 now.j)
+    × (canonicalize now.v2 ≡ row_dot32 now.w.now now.x.now now.off2 now.j)
+    × (canonicalize now.v3 ≡ row_dot32 now.w.now now.x.now now.off3 now.j)
+    × (canonicalize now.v4 ≡ row_dot32 now.w.now now.x.now now.off4 now.j)
+    × (canonicalize now.v5 ≡ row_dot32 now.w.now now.x.now now.off5 now.j)
+    × (canonicalize now.v6 ≡ row_dot32 now.w.now now.x.now now.off6 now.j)
+    × (canonicalize now.v7 ≡ row_dot32 now.w.now now.x.now now.off7 now.j);
+  loop-j-measure = λ now. now.n - now.j;
+}
+
+abbrev pub matmul_opt {𝓁} : matmul_opt-given {𝓁, _}
+matmul_opt = record {
+  loop-b = λ now.
+    (now.b ≤ now.blocks)
+    × (length now.xout.old ≡ length now.args.xout.old)
+    × ((r : ℕ) → r < now.b * 8 →
+        clane_f32 now.xout.old r ≡ row_dot32 now.w.now now.x.now (r * now.n) now.n);
+  loop-b-measure = λ now. now.blocks - now.b;
+  loop-t = λ now.
+    (now.blocks * 8 ≤ now.t)
+    × (now.t ≤ now.d)
+    × (length now.xout.old ≡ length now.args.xout.old)
+    × ((r : ℕ) → r < now.t →
+        clane_f32 now.xout.old r ≡ row_dot32 now.w.now now.x.now (r * now.n) now.n);
+  loop-t-measure = λ now. now.d - now.t;
+}

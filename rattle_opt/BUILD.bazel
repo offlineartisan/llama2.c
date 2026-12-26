@@ -1,0 +1,30 @@
+load("@rattle//bazel:rules.bzl", "rattle_exports", "rattle_join", "rattle_library")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+
+rattle_library(
+    name = "llama2c_bridge",
+    deps = [
+        "//base:llama2c_base",
+        "//opt:llama2c_opt",
+        "@rattle//library/std",
+        "@rattle_dsp_proofs//dsp_core",
+    ],
+)
+
+rattle_exports(name = "exports", crate = ":llama2c_bridge")
+
+cc_binary(
+    name = "image",
+    linkshared = True,
+    linkopts = ["-fuse-ld=bfd"],
+    tags = ["manual"],
+    deps = [":exports"],
+)
+
+rattle_join(
+    name = "libllama2c_rattle.so",
+    crate = ":llama2c_bridge",
+    image = ":image",
+    o3 = True,
+    whole_program = True,
+)

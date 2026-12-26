@@ -1,0 +1,4 @@
+-- Specifications for llama2.c optimized 8-row tiled `matmul` (`llama2c_opt`).
+-- Proves exact 0-ULP IEEE-754 binary32 equivalence with `llama2c_base.specs.row_dot32`.
+
+from Rattle.llama2c_base.specs use row_dot32

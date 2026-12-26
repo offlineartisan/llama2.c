@@ -1,0 +1,150 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements
+from Rattle.dsp_core.specs.Lanes use clane_f32
+from Rattle.dsp_core.specs.Lemmas.Canon use canon
+from Rattle.llama2c_opt.crate.needs use
+    matmul_opt-loop-b-preserved-goal,
+    matmul_opt-loop-t-preserved-goal,
+    matmul_tile8-loop-j-preserved-goal
+from RattleIeee.Float use Float, canonical_nan, canonicalize
+from native.List use get_or, length, set
+from std.List use List, [], ◌∷◌
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (with_elements, auto, canon)
+
+len_set : {A : Type 0} (xs : List A) (i : ℕ) (v : A) → length (set xs i v) ≡ length xs
+len_set [] _ _ = refl
+len_set (_ ∷ _) zero _ = refl
+len_set (_ ∷ xs) (suc i) v = ap suc (len_set xs i v)
+
+get_or_set_eq :
+    {A : Type 0} (xs : List A) (i : ℕ) (v d : A) → i < length xs → get_or (set xs i v) i d ≡ v
+get_or_set_eq [] _ _ _ h = absurd omega
+get_or_set_eq (_ ∷ _) zero _ _ _ = refl
+get_or_set_eq (_ ∷ xs) (suc i) v d h = get_or_set_eq xs i v d omega
+
+get_or_set_lt :
+    {A : Type 0} (xs : List A) (i r : ℕ) (v d : A) → r < i → get_or (set xs i v) r d ≡ get_or xs r d
+get_or_set_lt [] _ _ _ _ _ = refl
+get_or_set_lt (_ ∷ _) zero _ _ _ h = absurd omega
+get_or_set_lt (_ ∷ _) (suc _) zero _ _ _ = refl
+get_or_set_lt (_ ∷ xs) (suc i) (suc r) v d h = get_or_set_lt xs i r v d omega
+
+split_lt_suc :
+    {P : Type 0} (r i : ℕ) → r < suc i → (r < i → P) → (r ≡ i → P) → P
+split_lt_suc zero zero _ _ feq = feq refl
+split_lt_suc zero (suc _) _ flt _ = flt omega
+split_lt_suc (suc _) zero h _ _ = absurd omega
+split_lt_suc (suc r) (suc i) h flt feq =
+    split_lt_suc r i omega (λ p. flt omega) (λ eq. feq (ap suc eq))
+
+pub matmul_tile8-loop-j-preserved {𝓁} : matmul_tile8-loop-j-preserved-goal {𝓁}
+matmul_tile8-loop-j-preserved known =
+    let step : known.j.result ≡ suc known.loop-j.j = omega in
+    ( omega
+    , rw step (grind (with_elements, canon))
+    , rw step (grind (with_elements, canon))
+    , rw step (grind (with_elements, canon))
+    , rw step (grind (with_elements, canon))
+    , rw step (grind (with_elements, canon))
+    , rw step (grind (with_elements, canon))
+    , rw step (grind (with_elements, canon))
+    , rw step (grind (with_elements, canon))
+    )
+
+pub matmul_opt-loop-b-preserved {𝓁} : matmul_opt-loop-b-preserved-goal {𝓁}
+matmul_opt-loop-b-preserved known =
+    let l0 = known.loop-b.xout in
+    let base = known.i.result in
+    let v0 = known.matmul_tile8-v0.result.0 in
+    let v1 = known.matmul_tile8-v0.result.1 in
+    let v2 = known.matmul_tile8-v0.result.2 in
+    let v3 = known.matmul_tile8-v0.result.3 in
+    let v4 = known.matmul_tile8-v0.result.4 in
+    let v5 = known.matmul_tile8-v0.result.5 in
+    let v6 = known.matmul_tile8-v0.result.6 in
+    let v7 = known.matmul_tile8-v0.result.7 in
+    let l1 = set l0 base v0 in
+    let l2 = set l1 (base + 1) v1 in
+    let l3 = set l2 (base + 2) v2 in
+    let l4 = set l3 (base + 3) v3 in
+    let l5 = set l4 (base + 4) v4 in
+    let l6 = set l5 (base + 5) v5 in
+    let l7 = set l6 (base + 6) v6 in
+    let hlen0 : length l0 ≡ length known.args.xout.old = known.loop-b.invariant.1 in
+    let hlen1 : length l1 ≡ length known.args.xout.old = len_set l0 base v0 ∙ hlen0 in
+    let hlen2 : length l2 ≡ length known.args.xout.old = len_set l1 (base + 1) v1 ∙ hlen1 in
+    let hlen3 : length l3 ≡ length known.args.xout.old = len_set l2 (base + 2) v2 ∙ hlen2 in
+    let hlen4 : length l4 ≡ length known.args.xout.old = len_set l3 (base + 3) v3 ∙ hlen3 in
+    let hlen5 : length l5 ≡ length known.args.xout.old = len_set l4 (base + 4) v4 ∙ hlen4 in
+    let hlen6 : length l6 ≡ length known.args.xout.old = len_set l5 (base + 5) v5 ∙ hlen5 in
+    let hlen7 : length l7 ≡ length known.args.xout.old = len_set l6 (base + 6) v6 ∙ hlen6 in
+    let hlen8 : length (set l7 (base + 7) v7) ≡ length known.args.xout.old =
+        len_set l7 (base + 7) v7 ∙ hlen7 in
+    ( omega
+    , hlen8
+    , λ r hr.
+        split_lt_suc r (base + 7) omega
+          (λ h7.
+            ap canonicalize (get_or_set_lt l7 (base + 7) r v7 canonical_nan h7) ∙
+            split_lt_suc r (base + 6) omega
+              (λ h6.
+                ap canonicalize (get_or_set_lt l6 (base + 6) r v6 canonical_nan h6) ∙
+                split_lt_suc r (base + 5) omega
+                  (λ h5.
+                    ap canonicalize (get_or_set_lt l5 (base + 5) r v5 canonical_nan h5) ∙
+                    split_lt_suc r (base + 4) omega
+                      (λ h4.
+                        ap canonicalize (get_or_set_lt l4 (base + 4) r v4 canonical_nan h4) ∙
+                        split_lt_suc r (base + 3) omega
+                          (λ h3.
+                            ap canonicalize (get_or_set_lt l3 (base + 3) r v3 canonical_nan h3) ∙
+                            split_lt_suc r (base + 2) omega
+                              (λ h2.
+                                ap canonicalize (get_or_set_lt l2 (base + 2) r v2 canonical_nan h2) ∙
+                                split_lt_suc r (base + 1) omega
+                                  (λ h1.
+                                    ap canonicalize (get_or_set_lt l1 (base + 1) r v1 canonical_nan h1) ∙
+                                    split_lt_suc r base omega
+                                      (λ h0.
+                                        ap canonicalize (get_or_set_lt l0 base r v0 canonical_nan h0)
+                                        ∙ known.loop-b.invariant.2 r omega)
+                                      (λ e0.
+                                        rw e0 (ap canonicalize (get_or_set_eq l0 base v0 canonical_nan omega) ∙ known.matmul_tile8-v0.ensures.value.0)))
+                                  (λ e1.
+                                    rw e1 (ap canonicalize (get_or_set_eq l1 (base + 1) v1 canonical_nan omega) ∙ known.matmul_tile8-v0.ensures.value.1)))
+                              (λ e2.
+                                rw e2 (ap canonicalize (get_or_set_eq l2 (base + 2) v2 canonical_nan omega) ∙ known.matmul_tile8-v0.ensures.value.2)))
+                          (λ e3.
+                            rw e3 (ap canonicalize (get_or_set_eq l3 (base + 3) v3 canonical_nan omega) ∙ known.matmul_tile8-v0.ensures.value.3)))
+                      (λ e4.
+                        rw e4 (ap canonicalize (get_or_set_eq l4 (base + 4) v4 canonical_nan omega) ∙ known.matmul_tile8-v0.ensures.value.4)))
+                  (λ e5.
+                    rw e5 (ap canonicalize (get_or_set_eq l5 (base + 5) v5 canonical_nan omega) ∙ known.matmul_tile8-v0.ensures.value.5)))
+              (λ e6.
+                rw e6 (ap canonicalize (get_or_set_eq l6 (base + 6) v6 canonical_nan omega) ∙ known.matmul_tile8-v0.ensures.value.6)))
+          (λ e7.
+            rw e7 (ap canonicalize (get_or_set_eq l7 (base + 7) v7 canonical_nan omega) ∙ known.matmul_tile8-v0.ensures.value.7))
+    )
+
+pub matmul_opt-loop-t-preserved {𝓁} : matmul_opt-loop-t-preserved-goal {𝓁}
+matmul_opt-loop-t-preserved known =
+    let hlen : length (set known.loop-t.xout known.loop-t.t known.row_dot_base-xout.result) ≡ length known.args.xout.old =
+        len_set known.loop-t.xout known.loop-t.t known.row_dot_base-xout.result ∙ known.loop-t.invariant.2 in
+    ( omega
+    , omega
+    , hlen
+    , λ r hr.
+        split_lt_suc r known.loop-t.t omega
+          (λ hlt.
+              ap canonicalize (get_or_set_lt known.loop-t.xout known.loop-t.t r known.row_dot_base-xout.result canonical_nan hlt)
+              ∙ known.loop-t.invariant.3 r hlt)
+          (λ heq.
+              rw heq (
+                ap canonicalize (get_or_set_eq known.loop-t.xout known.loop-t.t known.row_dot_base-xout.result canonical_nan omega)
+                ∙ known.row_dot_base-xout.ensures.value))
+    )

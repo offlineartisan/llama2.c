@@ -1,0 +1,156 @@
+#![targets("x86_64-linux")]
+#![total]
+
+//! Verified 8-row tiled optimization of llama2.c's `matmul` (`run.c:217-229`).
+//!
+//! Processes 8 output rows in lockstep per inner `j` step, reusing each loaded `x[j]`
+//! across 8 independent `fir_mac32` chains while preserving the exact sequential
+//! IEEE-754 binary32 rounding order (0 ULP bit-exact equivalence to `llama2c_base`).
+
+use dsp_core::fir_mac32;
+use llama2c_base::row_dot_base;
+
+ghost { from Rattle.dsp_core.specs.Lanes use clane_f32 };
+ghost { from Rattle.llama2c_base.specs use row_dot32 };
+ghost { from RattleIeee.Float use canonicalize };
+
+/// Compute 8 consecutive rows `[i..i+8)` of `W @ x` in lockstep, sharing each `x[j]` load.
+#[inline(always)]
+pub fn matmul_tile8(
+    w: &[f32],
+    x: &[f32],
+    off0: usize,
+    off1: usize,
+    off2: usize,
+    off3: usize,
+    off4: usize,
+    off5: usize,
+    off6: usize,
+    off7: usize,
+    n: usize,
+) -> (f32, f32, f32, f32, f32, f32, f32, f32)
+    requires {
+        (n ≤ length x.now)
+        × (off0 + n ≤ length w.now)
+        × (off1 + n ≤ length w.now)
+        × (off2 + n ≤ length w.now)
+        × (off3 + n ≤ length w.now)
+        × (off4 + n ≤ length w.now)
+        × (off5 + n ≤ length w.now)
+        × (off6 + n ≤ length w.now)
+        × (off7 + n ≤ length w.now)
+    }
+    ensures {
+        (canonicalize result.0 ≡ row_dot32 w.now x.now off0 n)
+        × (canonicalize result.1 ≡ row_dot32 w.now x.now off1 n)
+        × (canonicalize result.2 ≡ row_dot32 w.now x.now off2 n)
+        × (canonicalize result.3 ≡ row_dot32 w.now x.now off3 n)
+        × (canonicalize result.4 ≡ row_dot32 w.now x.now off4 n)
+        × (canonicalize result.5 ≡ row_dot32 w.now x.now off5 n)
+        × (canonicalize result.6 ≡ row_dot32 w.now x.now off6 n)
+        × (canonicalize result.7 ≡ row_dot32 w.now x.now off7 n)
+    }
+{
+    let mut v0: f32 = 0.0f32;
+    let mut v1: f32 = 0.0f32;
+    let mut v2: f32 = 0.0f32;
+    let mut v3: f32 = 0.0f32;
+    let mut v4: f32 = 0.0f32;
+    let mut v5: f32 = 0.0f32;
+    let mut v6: f32 = 0.0f32;
+    let mut v7: f32 = 0.0f32;
+    let mut j: usize = 0;
+    while j < n {
+        let xj = x[j];
+        v0 = fir_mac32(v0, w[off0 + j], xj);
+        v1 = fir_mac32(v1, w[off1 + j], xj);
+        v2 = fir_mac32(v2, w[off2 + j], xj);
+        v3 = fir_mac32(v3, w[off3 + j], xj);
+        v4 = fir_mac32(v4, w[off4 + j], xj);
+        v5 = fir_mac32(v5, w[off5 + j], xj);
+        v6 = fir_mac32(v6, w[off6 + j], xj);
+        v7 = fir_mac32(v7, w[off7 + j], xj);
+        j += 1;
+    }
+    (v0, v1, v2, v3, v4, v5, v6, v7)
+}
+
+/// Verified 8-row tiled `matmul`: provably bit-exact (0 ULP) to `llama2c_base::matmul_base`.
+pub fn matmul_opt(xout: &mut [f32], x: &[f32], w: &[f32], n: usize, d: usize)
+    requires {
+        (d ≤ length xout.old)
+        × (n ≤ length x.now)
+        × (d * n ≤ length w.now)
+    }
+    ensures {
+        (length xout.new ≡ length xout.old)
+        × ((r : ℕ) → r < d →
+            clane_f32 xout.new r ≡ row_dot32 w.now x.now (r * n) n)
+    }
+{
+    let blocks = d / 8;
+    let mut b: usize = 0;
+    while b < blocks {
+        let i = b * 8;
+        let (v0, v1, v2, v3, v4, v5, v6, v7) = matmul_tile8(
+            w,
+            x,
+            i * n,
+            (i + 1) * n,
+            (i + 2) * n,
+            (i + 3) * n,
+            (i + 4) * n,
+            (i + 5) * n,
+            (i + 6) * n,
+            (i + 7) * n,
+            n,
+        );
+        xout[i] = v0;
+        xout[i + 1] = v1;
+        xout[i + 2] = v2;
+        xout[i + 3] = v3;
+        xout[i + 4] = v4;
+        xout[i + 5] = v5;
+        xout[i + 6] = v6;
+        xout[i + 7] = v7;
+        b += 1;
+    }
+    let mut t: usize = blocks * 8;
+    while t < d {
+        xout[t] = row_dot_base(w, x, t * n, n);
+        t += 1;
+    }
+}
+
+#[test]
+fn test_matmul_opt_parity()
+    panics_only_if { ⊤ }
+{
+    let x: [f32; 4] = [1.0, -2.0, 0.5, 4.0];
+    let w: [f32; 40] = [
+        1.0, 2.0, 3.0, 4.0,
+        -1.0, 0.5, 2.0, -0.25,
+        0.25, -0.5, 1.5, 0.75,
+        -2.0, 1.25, -0.75, 0.5,
+        3.0, -1.0, 0.25, 2.5,
+        -0.5, 2.0, -1.5, 1.0,
+        0.75, 0.25, -2.5, 3.0,
+        1.5, -1.25, 0.5, -0.75,
+        2.0, 1.0, -0.5, 0.25,
+        -1.5, 0.75, 1.25, -2.0,
+    ];
+    let mut out_base: [f32; 10] = [0.0; 10];
+    let mut out_opt: [f32; 10] = [0.0; 10];
+    llama2c_base::matmul_base(&mut out_base, &x, &w, 4, 10);
+    matmul_opt(&mut out_opt, &x, &w, 4, 10);
+    assert!(out_base[0].to_bits() == out_opt[0].to_bits());
+    assert!(out_base[1].to_bits() == out_opt[1].to_bits());
+    assert!(out_base[2].to_bits() == out_opt[2].to_bits());
+    assert!(out_base[3].to_bits() == out_opt[3].to_bits());
+    assert!(out_base[4].to_bits() == out_opt[4].to_bits());
+    assert!(out_base[5].to_bits() == out_opt[5].to_bits());
+    assert!(out_base[6].to_bits() == out_opt[6].to_bits());
+    assert!(out_base[7].to_bits() == out_opt[7].to_bits());
+    assert!(out_base[8].to_bits() == out_opt[8].to_bits());
+    assert!(out_base[9].to_bits() == out_opt[9].to_bits());
+}

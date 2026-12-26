@@ -1,0 +1,52 @@
+#![targets("x86_64-linux")]
+#![total]
+
+//! C ABI bridge for verified llama2.c `matmul` baseline (`llama2c_base`) and
+//! 8-row tiled bit-exact (`llama2c_opt`) kernels.
+
+ghost { from Rattle.dsp_core.specs.Lanes use clane_f32 };
+ghost { from Rattle.llama2c_base.specs use row_dot32 };
+
+#[unsafe(no_mangle)]
+pub extern "C" fn llama2c_rattle_matmul_base(
+    xout: &mut [f32],
+    x: &[f32],
+    w: &[f32],
+    n: usize,
+    d: usize,
+)
+    requires {
+        (d ≤ length xout.old)
+        × (n ≤ length x.now)
+        × (d * n ≤ length w.now)
+    }
+    ensures {
+        (length xout.new ≡ length xout.old)
+        × ((r : ℕ) → r < d →
+            clane_f32 xout.new r ≡ row_dot32 w.now x.now (r * n) n)
+    }
+{
+    llama2c_base::matmul_base(xout, x, w, n, d);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn llama2c_rattle_matmul_opt(
+    xout: &mut [f32],
+    x: &[f32],
+    w: &[f32],
+    n: usize,
+    d: usize,
+)
+    requires {
+        (d ≤ length xout.old)
+        × (n ≤ length x.now)
+        × (d * n ≤ length w.now)
+    }
+    ensures {
+        (length xout.new ≡ length xout.old)
+        × ((r : ℕ) → r < d →
+            clane_f32 xout.new r ≡ row_dot32 w.now x.now (r * n) n)
+    }
+{
+    llama2c_opt::matmul_opt(xout, x, w, n, d);
+}
